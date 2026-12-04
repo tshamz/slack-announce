@@ -8,7 +8,14 @@ if (!SLACK_BOT_TOKEN || !SLACK_APP_TOKEN) {
   process.exit(1);
 }
 
-const app = new bolt.App({ token: SLACK_BOT_TOKEN, appToken: SLACK_APP_TOKEN, socketMode: true });
+// No retries and a short timeout: the view ack must land within 3 s, and the
+// WebClient default (10 retries over ~30 min) would hang the modal and double-post.
+const app = new bolt.App({
+  token: SLACK_BOT_TOKEN,
+  appToken: SLACK_APP_TOKEN,
+  socketMode: true,
+  clientOptions: { timeout: 2500, retryConfig: { retries: 0 } },
+});
 
 app.command('/announce', async ({ ack, body, client }) => {
   await ack();
