@@ -1,0 +1,25 @@
+{
+  "display_information": {
+    "name": "Announce",
+    "description": "Post a Block Kit announcement in this channel, inside a colored attachment."
+  },
+  "features": {
+    "bot_user": { "display_name": "Announce", "always_online": true },
+    "slash_commands": [
+      {
+        "command": "/announce",
+        "description": "Post a Block Kit announcement in this channel",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": { "bot": ["commands", "chat:write", "chat:write.public"] }
+  },
+  "settings": {
+    "interactivity": { "is_enabled": true },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": true,
+    "token_rotation_enabled": false
+  }
+}
