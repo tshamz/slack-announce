@@ -17,3 +17,8 @@ test('other Slack errors show the code', () => {
 test('non-Slack errors show the message', () => {
   assert.match(slackErrorMessage(new Error('boom')), /boom/);
 });
+
+test('reads the error code from a Deno SDK response object too', () => {
+  assert.match(slackErrorMessage({ ok: false, error: 'not_in_channel' }), /invite @Announce/);
+  assert.match(slackErrorMessage({ ok: false, error: 'invalid_blocks' }), /invalid_blocks/);
+});

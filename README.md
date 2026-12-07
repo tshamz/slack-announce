@@ -1,37 +1,67 @@
 # slack-announce
 
-`/announce` in a Slack channel opens a modal. Paste Block Kit Builder JSON, pick a sidebar color, hit Post. The blocks go out in that channel inside one colored attachment, so the announcement stands out from chat.
+**Announce** is a Slack-hosted app (Run on Slack, Deno Slack SDK). Start it from a channel, fill in the form or paste Block Kit JSON, check the preview in your DMs, hit Send. The announcement lands in that channel inside one colored attachment, so it stands out from chat.
 
-## 1. Create the Slack app
-
-1. https://api.slack.com/apps → **Create New App** → **From a manifest** → pick the workspace → paste `manifest.json` → Create.
-2. **Install to Workspace**. Copy the **Bot User OAuth Token** (`xoxb-…`).
-3. **Basic Information** → **App-Level Tokens** → **Generate Token and Scopes** → add `connections:write` → Generate. Copy it (`xapp-…`).
-
-## 2. Run locally
+## 1. Tooling (once)
 
 ```bash
-cp .env.example .env   # fill in both tokens
-node --env-file=.env app.js
+brew install deno slack-cli
 ```
 
-## 3. Use it
+```bash
+slack login
+```
 
-1. In the channel the announcement is for, type `/announce`.
-2. Pick a type (Release, Incident, Heads-up set the sidebar color; Custom keeps whatever you type), then fill title, body (mrkdwn), and optionally an image URL and a button. Prefer raw blocks? Paste Block Kit Builder JSON under **Advanced** and it replaces the fields above. A `blocks` array, `{"blocks": [...]}` or a full `{"attachments": [...]}` payload are all accepted.
-3. **Preview** shows the message in the channel to you only. **Send** posts it; **Edit** reopens the form with your values; **Cancel** drops it. Previews live in memory: after a restart they expire and you run `/announce` again.
+`slack login` prints a `/slackauthticket …` command: paste it into Slack, then paste the challenge code back. Needs a paid workspace (Run on Slack requirement).
+
+If Deno fails with `invalid peer certificate: UnknownIssuer`, the network has a TLS-inspecting proxy; put `export DENO_TLS_CA_STORE=system` in your shell profile.
+
+## 2. Develop
+
+```bash
+deno task test
+```
+
+```bash
+slack run
+```
+
+`slack run` installs a dev copy of the app (name suffixed "(local)") and streams logs. Create its shortcut once:
+
+```bash
+slack trigger create --trigger-def triggers/announce.ts
+```
+
+It prints a link. Paste it in the dev channel (Slack unfurls it into a button) or bookmark it there.
+
+## 3. Deploy
+
+```bash
+slack deploy
+```
+
+```bash
+slack trigger create --trigger-def triggers/announce.ts
+```
+
+Pick the deployed (non-local) app when asked. The production trigger link is what you bookmark in the real channel. Later deploys keep the trigger.
+
+## 4. Use it
+
+1. In the channel the announcement is for, click the bookmarked **Announce** button (or open the channel's shortcuts menu and pick it).
+2. Pick a type (Release, Incident, Heads-up set the sidebar color; Custom keeps whatever you type), fill title and body (mrkdwn), optionally an image URL and a button. Prefer raw blocks? Paste Block Kit Builder JSON under **Advanced**; it replaces the fields above. A `blocks` array, `{"blocks": [...]}` or a full `{"attachments": [...]}` payload are accepted.
+3. **Preview** sends the rendered message to your DM with the app. **Send** posts it to the channel; **Edit** reopens the form with your values; **Cancel** drops it.
 
 Private channel: run `/invite @Announce` there first. Public channels need nothing.
 
-## 4. Deploy on Railway
+## Layout
 
-1. Push this repo to GitHub (or GitLab).
-2. https://railway.com → **New Project** → **Deploy from GitHub repo** → pick it. Railway detects Node and runs `npm start`.
-   CLI alternative: `railway init && railway up`.
-3. **Variables** → add `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`.
-4. No public domain or port: the app uses Socket Mode and connects out to Slack.
-5. Check the plan: Railway's free tier may be a one-time trial credit; after it, Hobby is about $5/month.
+- `manifest.ts`: app name, scopes, workflow, datastore.
+- `workflows/announce.ts`, `triggers/announce.ts`: one workflow, one shortcut trigger passing channel, user and interactivity.
+- `functions/announce.ts`: opens the modal, handles the type change, the submission and the preview buttons; completes when you Send or Cancel.
+- `datastores/previews.ts`: pending previews between submit and Send/Edit/Cancel.
+- `lib/compose.js`, `lib/view.js`, `lib/payload.js`, `lib/errors.js`: pure, tested in `test/`.
 
 ## Caveat
 
-Attachments are Slack-legacy. The colored sidebar has no block equivalent, which is the only reason they're used here. If Slack drops them, change `buildPayload` in `lib/payload.js` to return `{ blocks }` and nothing else changes.
+Attachments are Slack-legacy. The colored sidebar has no block equivalent, which is the only reason they're used here. If Slack drops them, change the wrappers in `lib/compose.js` and `lib/payload.js` to return `{ blocks }` and nothing else changes.
