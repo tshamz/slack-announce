@@ -1,6 +1,6 @@
 import bolt from '@slack/bolt';
 import { composePayload } from './lib/compose.js';
-import { announceView, readValues, emptyValues, withType } from './lib/view.js';
+import { announceView, readValues, emptyValues, withType, blockId } from './lib/view.js';
 import { savePreview, takePreview } from './lib/previews.js';
 import { slackErrorMessage } from './lib/errors.js';
 
@@ -42,7 +42,7 @@ app.view('announce', async ({ ack, view, body, client }) => {
   try {
     payload = composePayload(values, userId);
   } catch (err) {
-    return ack({ response_action: 'errors', errors: { [err.field]: err.message } });
+    return ack({ response_action: 'errors', errors: { [blockId(err.field, values)]: err.message } });
   }
 
   const id = savePreview({ channel, userId, payload, values });
@@ -59,6 +59,7 @@ app.view('announce', async ({ ack, view, body, client }) => {
           elements: [
             { type: 'button', action_id: 'preview_send', style: 'primary', text: { type: 'plain_text', text: 'Send' }, value: id },
             { type: 'button', action_id: 'preview_edit', text: { type: 'plain_text', text: 'Edit' }, value: id },
+            { type: 'button', action_id: 'preview_cancel', text: { type: 'plain_text', text: 'Cancel' }, value: id },
           ],
         },
       ],
@@ -87,9 +88,22 @@ app.action('preview_edit', async ({ ack, action, body, client, respond }) => {
   await ack();
   const entry = takePreview(action.value);
   if (!entry) return respond({ text: EXPIRED, replace_original: true });
+  try {
+    await client.views.open({ trigger_id: body.trigger_id, view: announceView(entry.channel, entry.values) });
+  } catch (err) {
+    return respond({ text: slackErrorMessage(err), replace_original: true });
+  }
   await respond({ delete_original: true });
-  await client.views.open({ trigger_id: body.trigger_id, view: announceView(entry.channel, entry.values) });
 });
+
+app.action('preview_cancel', async ({ ack, action, respond }) => {
+  await ack();
+  takePreview(action.value);
+  await respond({ delete_original: true });
+});
+
+// Link buttons open client-side, but Slack still sends the click and shows a warning if it is not acked.
+app.action('link', ({ ack }) => ack());
 
 await app.start();
 console.log('⚡ /announce running');

@@ -32,6 +32,7 @@ test('image and button add image and actions blocks in order', () => {
   assert.deepEqual(blocks.map((b) => b.type), ['section', 'section', 'image', 'actions', 'context']);
   assert.equal(blocks[2].alt_text, 'v1');
   assert.equal(blocks[3].elements[0].url, 'https://x/notes');
+  assert.equal(blocks[3].elements[0].action_id, 'link'); // so the click can be acked
 });
 
 test('json override ignores the form and parses as before', () => {

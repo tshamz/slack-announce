@@ -16,7 +16,7 @@ Validation errors land on the field they belong to: `title`/`body` required unle
 
 ## Preview (B)
 
-Submit sends an ephemeral copy to the submitter in the channel, rendered as it will post, with two buttons: **Send** posts the real message and removes the preview; **Edit** removes the preview and reopens the modal with the values filled in. Pending previews live in memory keyed by a random id; a restart loses them and Send/Edit then say "Preview expired, run /announce again." (shortcut, noted in code).
+Submit sends an ephemeral copy to the submitter in the channel, rendered as it will post, with three buttons: **Send** posts the real message and removes the preview; **Edit** reopens the modal with the values filled in, then removes the preview; **Cancel** removes it. Pending previews live in memory keyed by a random id; a restart loses them and Send/Edit then say "Preview expired, run /announce again." (shortcut, noted in code).
 
 ## Unchanged
 
@@ -28,4 +28,4 @@ Rich text editor, scheduling, saved drafts, multi-channel, persistence of previe
 
 ## Constraint
 
-`views.update` keeps typed values only while block ids stay the same; the view is always rebuilt with the same ids and every field's current value passed back as its initial value.
+`views.update` keeps a typed value while a block id stays the same and ignores a new `initial_value` there. So the color block id carries the type (`color_<type>`): picking a preset re-renders the field with its color, every other id stays fixed so typed text survives.
