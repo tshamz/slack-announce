@@ -2,7 +2,7 @@ import { DefineWorkflow, Schema } from "deno-slack-sdk/mod.ts";
 import { AnnounceFunction } from "../functions/announce.ts";
 
 export const AnnounceWorkflow = DefineWorkflow({
-  callback_id: "announce",
+  callback_id: "announce_workflow",
   title: "Announce",
   description: "Post an announcement that stands out in this channel",
   input_parameters: {
