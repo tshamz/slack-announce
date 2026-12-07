@@ -1,6 +1,6 @@
 import { DefineDatastore, Schema } from "deno-slack-sdk/mod.ts";
 
-// A submitted announcement waiting on Send / Edit / Cancel in the preview DM.
+// A submitted announcement waiting on Post / Edit / Cancel under its ephemeral preview.
 // Handlers share no memory on Run on Slack, so this is where it waits.
 export const PreviewsDatastore = DefineDatastore({
   name: "previews",
@@ -9,7 +9,6 @@ export const PreviewsDatastore = DefineDatastore({
     id: { type: Schema.types.string },
     channel: { type: Schema.slack.types.channel_id },
     user: { type: Schema.slack.types.user_id },
-    payload: { type: Schema.types.string }, // JSON: { attachments }
-    values: { type: Schema.types.string }, // JSON: flattened modal values, for Edit
+    values: { type: Schema.types.string }, // JSON: flattened modal values; the post is rebuilt from them
   },
 });

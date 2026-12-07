@@ -1,13 +1,13 @@
 import { DefineFunction, Schema, SlackFunction } from "deno-slack-sdk/mod.ts";
-import { composePayload } from "../lib/compose.js";
-import { announceView, blockId, emptyValues, readValues, withType } from "../lib/view.js";
+import { composeBlocks } from "../lib/compose.js";
+import { announceView, emptyValues, readValues, withType } from "../lib/view.js";
 import { slackErrorMessage } from "../lib/errors.js";
 import { PreviewsDatastore } from "../datastores/previews.ts";
 
 export const AnnounceFunction = DefineFunction({
   callback_id: "announce",
   title: "Announce",
-  description: "Compose an announcement, preview it in a DM, then post it to the channel",
+  description: "Compose an announcement, preview it in the channel, then post it",
   source_file: "functions/announce.ts",
   input_parameters: {
     properties: {
@@ -29,6 +29,10 @@ const button = (action_id: string, text: string, value: string, style?: string) 
   ...(style ? { style } : {}),
 });
 
+// Ephemeral messages can only be changed through their response_url.
+const respond = (url: string, payload: Record<string, unknown>) =>
+  fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+
 export default SlackFunction(AnnounceFunction, async ({ inputs, client }) => {
   const open = await client.views.open({
     interactivity_pointer: inputs.interactivity.interactivity_pointer,
@@ -37,7 +41,7 @@ export default SlackFunction(AnnounceFunction, async ({ inputs, client }) => {
   if (!open.ok) return { error: `Could not open the modal: ${open.error}` };
   return { completed: false }; // the handlers below finish the run
 })
-  // Type changed: rebuild the modal with the preset's color, keeping everything typed so far.
+  // Type changed: rebuild the modal with that type's fields, keeping everything typed so far.
   .addBlockActionsHandler("type_input", async ({ action, body, client }) => {
     const values = withType(readValues(body.view.state.values), action.selected_option.value);
     await client.views.update({
@@ -46,75 +50,73 @@ export default SlackFunction(AnnounceFunction, async ({ inputs, client }) => {
       view: announceView(body.view.private_metadata, values),
     });
   })
-  .addViewSubmissionHandler("announce", async ({ view, body, client, inputs }) => {
+  .addViewSubmissionHandler("announce", async ({ view, client, inputs }) => {
     const channel = view.private_metadata;
     const values = readValues(view.state.values);
-    let payload;
+    let blocks;
     try {
-      payload = composePayload(values, inputs.user);
+      blocks = composeBlocks(values, inputs.user);
     } catch (err) {
       const e = err as Error & { field: string };
-      return { response_action: "errors", errors: { [blockId(e.field, values)]: e.message } };
+      return { response_action: "errors", errors: { [e.field]: e.message } };
     }
 
     const id = crypto.randomUUID();
     const put = await client.apps.datastore.put<typeof PreviewsDatastore.definition>({
       datastore: PreviewsDatastore.name,
-      item: { id, channel, user: inputs.user, payload: JSON.stringify(payload), values: JSON.stringify(values) },
+      item: { id, channel, user: inputs.user, values: JSON.stringify(values) },
     });
     if (!put.ok) return { response_action: "errors", errors: { title: `Could not save the preview: ${put.error}` } };
 
-    const dm = await client.chat.postMessage({
-      channel: inputs.user,
-      text: "Preview",
+    const preview = await client.chat.postEphemeral({
+      channel,
+      user: inputs.user,
+      text: "Announcement preview",
       blocks: [
-        {
-          type: "context",
-          elements: [{ type: "mrkdwn", text: `Preview for <#${channel}>. *Send* posts it there.` }],
-        },
+        ...blocks,
+        { type: "divider" },
+        { type: "context", elements: [{ type: "mrkdwn", text: "Preview, only you can see this." }] },
         {
           type: "actions",
           elements: [
-            button("preview_send", "Send", id, "primary"),
+            button("preview_post", "Post", id, "primary"),
             button("preview_edit", "Edit", id),
-            button("preview_cancel", "Cancel", id),
+            button("preview_cancel", "Cancel", id, "danger"),
           ],
         },
       ],
-      ...payload,
     });
-    if (!dm.ok) {
-      const field = values.json.trim() ? "json" : "title";
-      return { response_action: "errors", errors: { [field]: slackErrorMessage(dm) } };
-    }
+    if (!preview.ok) return { response_action: "errors", errors: { title: slackErrorMessage(preview) } };
   })
-  .addBlockActionsHandler("preview_send", async ({ action, body, client }) => {
-    const dm = { channel: body.container.channel_id, ts: body.message?.ts };
-    const got = await client.apps.datastore.get<typeof PreviewsDatastore.definition>({
-      datastore: PreviewsDatastore.name,
-      id: action.value,
-    });
-    if (!got.ok || !got.item?.payload) {
-      await client.chat.update({ ...dm, text: EXPIRED, blocks: [], attachments: [] });
-      return;
-    }
-    const post = await client.chat.postMessage({ channel: got.item.channel, ...JSON.parse(got.item.payload) });
-    if (!post.ok) {
-      await client.chat.update({ ...dm, text: slackErrorMessage(post), blocks: [], attachments: [] });
-      return;
-    }
-    await client.apps.datastore.delete({ datastore: PreviewsDatastore.name, id: action.value });
-    await client.chat.update({ ...dm, text: `Sent to <#${got.item.channel}>.`, blocks: [], attachments: [] });
-    await client.functions.completeSuccess({ function_execution_id: body.function_data.execution_id, outputs: {} });
-  })
-  .addBlockActionsHandler("preview_edit", async ({ action, body, client }) => {
-    const dm = { channel: body.container.channel_id, ts: body.message?.ts };
+  .addBlockActionsHandler("preview_post", async ({ action, body, client, inputs }) => {
     const got = await client.apps.datastore.get<typeof PreviewsDatastore.definition>({
       datastore: PreviewsDatastore.name,
       id: action.value,
     });
     if (!got.ok || !got.item?.values) {
-      await client.chat.update({ ...dm, text: EXPIRED, blocks: [], attachments: [] });
+      await respond(body.response_url, { text: EXPIRED, replace_original: true });
+      return;
+    }
+    const post = await client.chat.postMessage({
+      channel: got.item.channel,
+      text: "Announcement",
+      blocks: composeBlocks(JSON.parse(got.item.values), inputs.user),
+    });
+    if (!post.ok) {
+      await respond(body.response_url, { text: slackErrorMessage(post), replace_original: true });
+      return;
+    }
+    await respond(body.response_url, { delete_original: true });
+    await client.apps.datastore.delete({ datastore: PreviewsDatastore.name, id: action.value });
+    await client.functions.completeSuccess({ function_execution_id: body.function_data.execution_id, outputs: {} });
+  })
+  .addBlockActionsHandler("preview_edit", async ({ action, body, client }) => {
+    const got = await client.apps.datastore.get<typeof PreviewsDatastore.definition>({
+      datastore: PreviewsDatastore.name,
+      id: action.value,
+    });
+    if (!got.ok || !got.item?.values) {
+      await respond(body.response_url, { text: EXPIRED, replace_original: true });
       return;
     }
     const open = await client.views.open({
@@ -122,15 +124,15 @@ export default SlackFunction(AnnounceFunction, async ({ inputs, client }) => {
       view: announceView(got.item.channel, JSON.parse(got.item.values)),
     });
     if (!open.ok) {
-      await client.chat.update({ ...dm, text: slackErrorMessage(open), blocks: [], attachments: [] });
+      await respond(body.response_url, { text: slackErrorMessage(open), replace_original: true });
       return;
     }
+    await respond(body.response_url, { delete_original: true });
     await client.apps.datastore.delete({ datastore: PreviewsDatastore.name, id: action.value });
-    await client.chat.delete(dm);
   })
   .addBlockActionsHandler("preview_cancel", async ({ action, body, client }) => {
+    await respond(body.response_url, { delete_original: true });
     await client.apps.datastore.delete({ datastore: PreviewsDatastore.name, id: action.value });
-    await client.chat.delete({ channel: body.container.channel_id, ts: body.message?.ts });
     await client.functions.completeSuccess({ function_execution_id: body.function_data.execution_id, outputs: {} });
   })
   // Link buttons open client-side, but Slack still sends the click and shows a warning if it is not acked.

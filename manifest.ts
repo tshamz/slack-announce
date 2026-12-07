@@ -8,6 +8,6 @@ export default Manifest({
   icon: "assets/icon.png",
   workflows: [AnnounceWorkflow],
   datastores: [PreviewsDatastore],
-  outgoingDomains: [],
+  outgoingDomains: ["hooks.slack.com"], // response_url, to remove the ephemeral preview
   botScopes: ["commands", "chat:write", "chat:write.public", "datastore:read", "datastore:write"],
 });
