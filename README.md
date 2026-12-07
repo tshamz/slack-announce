@@ -18,8 +18,8 @@ node --env-file=.env app.js
 ## 3. Use it
 
 1. In the channel the announcement is for, type `/announce`.
-2. Build the message in https://app.slack.com/block-kit-builder (any template works), copy the JSON, paste it into the modal. A `blocks` array, `{"blocks": [...]}` or a full `{"attachments": [...]}` payload are all accepted.
-3. Set the color (`#rrggbb`), click **Post**.
+2. Pick a type (Release, Incident, Heads-up set the sidebar color; Custom keeps whatever you type), then fill title, body (mrkdwn), and optionally an image URL and a button. Prefer raw blocks? Paste Block Kit Builder JSON under **Advanced** and it replaces the fields above. A `blocks` array, `{"blocks": [...]}` or a full `{"attachments": [...]}` payload are all accepted.
+3. **Preview** shows the message in the channel to you only. **Send** posts it; **Edit** reopens the form with your values. Previews live in memory: after a restart they expire and you run `/announce` again.
 
 Private channel: run `/invite @Announce` there first. Public channels need nothing.
 
